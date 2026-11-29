@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>You're the Baddy!</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@700;800;900&family=Patrick+Hand&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="logo">You're the <span>Baddy!</span></div>
+  <div id="status">
+    <div id="clock"><span class="clockIcon">🕐</span><b id="clockTime">1:00</b><small id="clockSub">pickup at 5:00</small></div>
+    <div id="clueCount"></div>
+    <div id="strikes"></div>
+  </div>
+  <div id="btns">
+    <button class="btn gold" id="culpritBtn">🕵️<span class="lbl"> Candidate Culprit</span></button>
+    <button class="btn blue" id="caseBtn">📁<span class="lbl"> Case File</span></button>
+    <button class="btn small" id="musicBtn" title="Music">🎵</button>
+    <button class="btn small" id="soundBtn" title="Sound">🔊</button>
+    <button class="btn small" id="menuBtn" title="Menu">☰</button>
+  </div>
+</div>
+<button id="actBtn" class="hidden"></button>
+<div id="bubbles"></div>
+<div id="toast"></div>
+
+<!-- ============ DIALOGUE ============ -->
+<div id="dlg">
+  <div id="dlgName"></div>
+  <div id="dlgBox"><div id="dlgText"></div><div id="dlgNext">▼</div></div>
+</div>
+<div id="shout"></div>
+<div id="speed"></div>
+<div id="flash"></div>
+<div id="letterbox"><i></i><i></i></div>
+<div id="stamp"></div>
+<button id="skipBtn" class="hidden">Skip ▶▶</button>
+
+<!-- ============ TITLE ============ -->
+<div id="title">
+  <div class="titleInner">
+    <div class="tSub">A Detective Noah Mystery</div>
+    <h1 class="tLogo"><span class="t1">YOU'RE THE</span><span class="t2">BADDY!</span></h1>
+    <div class="tTag">Somebody at daycare did something <b>very bad</b>. Only one tiny detective can dig up the truth.</div>
+    <div class="tPick">Choose your difficulty</div>
+    <div id="diffs"></div>
+    <div class="tHow">
+      <b>How to play:</b> Walk around (tap the floor, or WASD / arrow keys). Search the <b class="gold">✨ sparkly spots</b> for clues.
+      Each clue tells you something about the baddy. Tap people to <b>talk</b> or <b>accuse</b> them.
+      Find the baddy before <b>pickup time</b> — and don't guess wrong 3 times!
+    </div>
+  </div>
+</div>
+
+<!-- ============ SUSPECT CARD ============ -->
+<div id="card" class="sheet">
+  <div class="cardTop">
+    <img id="cardImg" alt="">
+    <div class="cardInfo">
+      <div id="cardName"></div>
+      <div id="cardRole"></div>
+      <div id="cardChips" class="chips"></div>
+    </div>
+  </div>
+  <div class="cardBtns">
+    <button class="btn blue" id="talkBtn">💬 Talk</button>
+    <button class="btn red" id="accuseBtn">👉 You're the baddy!</button>
+    <button class="btn grey" id="flipBtn">❌ Rule out</button>
+    <button class="btn grey small" id="cardClose">✕</button>
+  </div>
+</div>
+
+<!-- ============ CASE FILE ============ -->
+<div id="caseFile" class="modal">
+  <div class="modalBox">
+    <div class="modalHead">
+      <div class="mTitle">📁 Case File <span id="caseCrime"></span></div>
+      <button class="btn grey small closeX" data-close="caseFile">✕</button>
+    </div>
+    <div class="notebook">
+      <div class="nbTitle">🔎 Clues found <span id="nbCount"></span></div>
+      <ol id="clueList"></ol>
+    </div>
+    <div class="caseTools">
+      <label class="toggle"><input type="checkbox" id="autoFlip"> 🪄 Auto rule-out (helper)</label>
+      <span class="hintTxt">Tap a suspect to rule them out. Hold / right-click to open their card.</span>
+    </div>
+    <div id="grid"></div>
+  </div>
+</div>
+
+<!-- ============ CANDIDATE CULPRIT ============ -->
+<div id="culprit" class="modal">
+  <div class="modalBox culpritBox">
+    <div class="modalHead">
+      <div class="mTitle">🕵️ Candidate Culprit</div>
+      <button class="btn grey small closeX" data-close="culprit">✕</button>
+    </div>
+    <div class="culpritBody">
+      <div class="culpritLeft">
+        <div class="ccHead">What we know about <b class="red">THE BADDY</b>:</div>
+        <ul id="ccList"></ul>
+        <div id="ccCount"></div>
+      </div>
+      <div class="culpritRight">
+        <div class="paper"><canvas id="sketch" width="420" height="520"></canvas></div>
+        <button class="btn gold" id="ponderBtn">🖍️ Ponder… <span id="ponderLeft"></span></button>
+        <div class="hintTxt" id="ponderHint">Noah draws what he thinks the baddy looks like.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MENU ============ -->
+<div id="menu" class="modal">
+  <div class="modalBox small">
+    <div class="modalHead"><div class="mTitle">☰ Paused</div><button class="btn grey small closeX" data-close="menu">✕</button></div>
+    <div class="menuBtns">
+      <button class="btn blue" data-close="menu">▶ Keep investigating</button>
+      <button class="btn gold" id="restartBtn">↺ New case (same difficulty)</button>
+      <button class="btn grey" id="titleBtn">🏠 Back to title</button>
+    </div>
+    <div class="hintTxt">Keys: WASD / arrows = walk · E / Space = search or talk · F = case file · C = candidate culprit</div>
+  </div>
+</div>
+
+<!-- ============ RESULT ============ -->
+<div id="result"></div>
+
+<div id="loading">Loading the crime scene…</div>
+<script>
+  setTimeout(function () {
+    var l = document.getElementById('loading');
+    if (l && l.style.display !== 'none') l.innerHTML = "Hmm, the game couldn't load.<br><small>It needs internet (for the 3D engine) and must be opened from a web server — see README.md</small>";
+  }, 15000);
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
