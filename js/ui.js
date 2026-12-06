@@ -3,8 +3,8 @@
 //  HUD, toasts and world-space speech bubbles
 // ============================================================================
 import * as THREE from 'three';
-import { Person } from './characters.js';
-import { PEOPLE, CSS } from './data.js';
+import { Person, Dog } from './characters.js';
+import { CSS } from './data.js';
 import { chipsFor, clueShort, knowledgeOf, filterBy } from './logic.js';
 import { markupHTML } from './dialogue.js';
 import { sfx } from './audio.js';
@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 
 // ---------------------------------------------------------------- portraits
 let pr = null;
-export function makePortraits(defs, layers) {
+export function makePortraits(defs, layers, weather = null) {
   if (!pr) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1); renderer.setSize(240, 280);
@@ -26,13 +26,16 @@ export function makePortraits(defs, layers) {
   const out = {};
   const front = new THREE.Vector3(0, 0, 10);
   for (const def of defs) {
-    const p = new Person(def, layers?.[def.id] || {});
+    const dog = def.species === 'dog';
+    const p = dog ? new Dog(def, layers?.[def.id] || {}) : new Person(def, layers?.[def.id] || {});
+    if (weather === 'snow') p.setWeather('snow');      // beanies in the snow (umbrellas would hide faces)
     p.update(1, front); p.update(1, front);
+    if (dog) p.head.rotation.z = 0.15;
     pr.scene.add(p.root);
-    const headY = p.legLen + p.torsoLen + 0.05 + p.R * 0.93;
-    const dist = p.R * 7.2;
-    pr.cam.position.set(0, headY - p.R * 0.15, dist);
-    pr.cam.lookAt(0, headY - p.R * 0.75, 0);
+    const headY = p.headY(), hz = dog ? 0.42 : 0;
+    const dist = p.R * (dog ? 8.5 : 7.2);
+    pr.cam.position.set(0, headY - p.R * 0.15, dist + hz);
+    pr.cam.lookAt(0, headY - p.R * (dog ? 1.0 : 0.75), hz);
     pr.renderer.render(pr.scene, pr.cam);
     out[def.id] = pr.renderer.domElement.toDataURL('image/png');
     pr.scene.remove(p.root);
@@ -86,7 +89,7 @@ export function updateBubbles(camera) {
 
 // ---------------------------------------------------------------- suspect card
 export function chipHTML(def, profile) {
-  const chips = chipsFor(profile).map(c => `<span class="chip${c.off ? ' off' : ''}" style="border-color:${c.c};color:${c.c}">${c.t}</span>`);
+  const chips = chipsFor(profile, def).map(c => `<span class="chip${c.off ? ' off' : ''}" style="border-color:${c.c};color:${c.c}">${c.t}</span>`);
   if (def.joke) chips.push(`<span class="chip" style="border-color:#ff7a00;color:#ff7a00">${def.joke}</span>`);
   return chips.join('');
 }
@@ -116,13 +119,13 @@ export function renderCaseFile(G, { onToggle, onOpen }) {
     : '<li class="none">No clues yet... search the ✨ sparkly spots!</li>';
   $('autoFlip').checked = G.autoFlip;
   const flipped = flippedSet(G);
-  $('grid').innerHTML = PEOPLE.map(def => {
+  $('grid').innerHTML = G.cast.map(def => {
     const prof = G.profiles.find(p => p.id === def.id);
     const cls = ['sus', flipped.has(def.id) ? 'flipped' : '', G.wrong.has(def.id) ? 'wrong' : ''].join(' ');
     return `<div class="${cls}" data-id="${def.id}">
       <img src="${G.portraits[def.id]}" alt="">
       <div class="sn">${def.name}</div>
-      <div class="chips">${chipsFor(prof).filter(c => !c.off).map(c => `<span class="chip" style="border-color:${c.c};color:${c.c}">${c.t}</span>`).join('')}</div>
+      <div class="chips">${chipsFor(prof, def).filter(c => !c.off).map(c => `<span class="chip" style="border-color:${c.c};color:${c.c}">${c.t}</span>`).join('')}</div>
     </div>`;
   }).join('');
   $('grid').querySelectorAll('.sus').forEach(el => {
@@ -139,7 +142,7 @@ export function flippedSet(G) {
   for (const id of G.wrong) s.add(id);
   if (G.autoFlip) {
     const ok = new Set(filterBy(G.profiles, G.clues.slice(0, G.revealed)).map(p => p.id));
-    for (const p of PEOPLE) if (!ok.has(p.id)) s.add(p.id);
+    for (const p of G.cast) if (!ok.has(p.id)) s.add(p.id);
   }
   return s;
 }
@@ -165,15 +168,17 @@ export function renderCulprit(G) {
   bool('👓', K.glasses, 'Wears <span style="color:#5aa7ff">GLASSES</span>', '<span style="color:#ff6a60">NO</span> glasses', 'Glasses? ???');
   multi('👕', 'Shirt', K.shirt);
   multi('👟', 'Shoes', K.shoes, 'are');
-  bool('🧢', K.hat, 'Wears a <span style="color:#ff9a3c">HAT</span>', '<span style="color:#ff6a60">NO</span> hat', 'Hat? ???');
+  if (!G.noHat) bool('🧢', K.hat, 'Wears a <span style="color:#ff9a3c">HAT</span>', '<span style="color:#ff6a60">NO</span> hat', 'Hat? ???');
   bool('⭐', K.sticker, 'Has a <span style="color:#ffd23a">GOLD STAR</span> sticker', '<span style="color:#ff6a60">NO</span> star sticker', 'Star sticker? ???');
   bool('🩹', K.bandaid, 'Has a <span style="color:#ffb37a">BAND-AID</span>', '<span style="color:#ff6a60">NO</span> band-aid', 'Band-aid? ???');
   // known facts first
   rows.sort((a, b) => (a.includes('unk') ? 1 : 0) - (b.includes('unk') ? 1 : 0));
   $('ccList').innerHTML = rows.join('');
   const n = filterBy(G.profiles, G.clues.slice(0, G.revealed)).filter(p => !G.wrong.has(p.id)).length;
+  const pairLeft = G.guilty.length > 1 && n === G.guilty.length;
   $('ccCount').innerHTML = G.revealed === 0 ? '🔎 No clues yet! Go search the sparkly spots.'
     : n === 1 ? '🎯 Only <b class="gold-t">ONE</b> person matches all the clues! Who is it?!'
+    : pairLeft && G.revealed === G.clues.length ? '🎯 Only <b class="gold-t">TWO</b> people match ALL the clues... and they\'re both named Judith. <i>Ditto?</i>'
     : `🤔 <b class="gold-t">${n}</b> people still match all the clues.`;
   $('ponderLeft').textContent = `(${G.pondersLeft} left)`;
   $('ponderBtn').disabled = G.pondersLeft <= 0 || G.pondering;

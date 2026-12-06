@@ -10,10 +10,10 @@ export const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1
 // ---------------------------------------------------------------------------
 //  Per-game accessory layers (visible on the 3D people, and usable as clues)
 // ---------------------------------------------------------------------------
-export function rollLayers() {
-  for (let tries = 0; tries < 200; tries++) {
+export function rollLayers(cast = PEOPLE) {
+  for (let tries = 0; tries < 300; tries++) {
     const layers = {};
-    for (const p of PEOPLE) {
+    for (const p of cast) {
       layers[p.id] = {
         hat: !p.hatBan && Math.random() < 0.3,
         hatColor: pick(HAT_COL),
@@ -22,18 +22,21 @@ export function rollLayers() {
         shoes: pick(Object.keys(SHOE_COL)),
       };
     }
+    // partners in crime dress alike (Ditto!)
+    for (const p of cast) if (p.partner && layers[p.partner] && p.id > p.partner) layers[p.id] = { ...layers[p.partner] };
     // keep every trait useful: not too rare, not too common
-    const count = k => PEOPLE.filter(p => layers[p.id][k]).length;
-    const shoeCounts = Object.keys(SHOE_COL).map(c => PEOPLE.filter(p => layers[p.id].shoes === c).length);
-    if ([count('hat'), count('sticker'), count('bandaid')].every(n => n >= 3 && n <= 9) &&
+    const count = k => cast.filter(p => layers[p.id][k]).length;
+    const shoeCounts = Object.keys(SHOE_COL).map(c => cast.filter(p => layers[p.id].shoes === c).length);
+    const hi = Math.round(cast.length * 0.45);
+    if ([count('hat'), count('sticker'), count('bandaid')].every(n => n >= 3 && n <= hi) &&
         shoeCounts.every(n => n >= 4)) return layers;
   }
 }
 
-export function profileOf(p, layer) {
+export function profileOf(p, layer, noHat = false) {
   return {
     id: p.id, hair: p.hair, glasses: !!p.glasses, grownup: p.age !== 'kid', male: p.male,
-    shirt: p.shirt, hat: layer.hat, sticker: layer.sticker, bandaid: layer.bandaid, shoes: layer.shoes,
+    shirt: p.shirt, hat: noHat ? false : layer.hat, sticker: layer.sticker, bandaid: layer.bandaid, shoes: layer.shoes,
   };
 }
 
@@ -63,24 +66,26 @@ export function filterBy(profiles, statements) {
 }
 
 // ---------------------------------------------------------------------------
-//  Build a chain of N true statements about the baddy such that the suspects
-//  shrink step by step and ONLY after the N-th clue exactly one remains.
+//  Build a chain of N true statements about the guilty party such that the
+//  suspects shrink step by step and ONLY after the N-th clue just the guilty
+//  remain. Usually that's one baddy; the Judiths are always guilty together.
 // ---------------------------------------------------------------------------
-function tryChain(profiles, baddy, N) {
+function tryChain(profiles, guilty, N, traits) {
   let cand = profiles.slice();
   const seq = [], used = new Set();
-  const total = profiles.length;
+  const total = profiles.length, G = guilty.length;
   for (let k = 0; k < N; k++) {
     const last = k === N - 1;
-    const target = last ? 1 : Math.max(2, Math.round(Math.pow(total, (N - k - 1) / N)));
+    const target = last ? G : Math.max(G + 1, Math.round(G * Math.pow(total / G, (N - k - 1) / N)));
     const opts = [];
-    for (const trait of TRAITS) {
+    for (const trait of traits) {
       if (used.has(trait.key)) continue;
-      const positive = !!trait.test(baddy);
+      const positive = !!trait.test(guilty[0]);
+      if (guilty.some(g => !!trait.test(g) !== positive)) continue;   // must be true for every guilty party
       const st = { trait, positive };
       const next = cand.filter(p => holds(st, p));
       if (next.length >= cand.length) continue;           // must eliminate someone
-      if (last ? next.length !== 1 : next.length < 2) continue;
+      if (last ? next.length !== G : next.length < G + 1) continue;
       opts.push({ st, next, score: Math.abs(next.length - target) + Math.random() * 1.6 });
     }
     if (!opts.length) return null;
@@ -91,16 +96,21 @@ function tryChain(profiles, baddy, N) {
   return seq;
 }
 
-export function generateCase(N) {
+// cast: who's in this game. opts.noHat: beanie weather (hats don't count). opts.force: preferred baddy id
+export function generateCase(N, cast = PEOPLE, opts = {}) {
+  const traits = opts.noHat ? TRAITS.filter(t => t.cat !== 'hat') : TRAITS;
   for (let round = 0; round < 60; round++) {
-    const layers = rollLayers();
-    const profiles = PEOPLE.map(p => profileOf(p, layers[p.id]));
-    const eligible = shuffle(PEOPLE.filter(p => p.canBeBaddy !== false));
+    const layers = rollLayers(cast);
+    const profiles = cast.map(p => profileOf(p, layers[p.id], opts.noHat));
+    let eligible = shuffle(cast.filter(p => p.canBeBaddy !== false));
+    if (opts.force && round < 30) eligible = eligible.filter(p => p.id === opts.force).concat(eligible.filter(p => p.id !== opts.force));
     for (const b of eligible.slice(0, 6)) {
-      const baddy = profiles.find(pr => pr.id === b.id);
+      const ids = [b.id];
+      if (b.partner && cast.some(p => p.id === b.partner)) ids.push(b.partner);
+      const guilty = ids.map(id => profiles.find(pr => pr.id === id));
       for (let t = 0; t < 120; t++) {
-        const clues = tryChain(profiles, baddy, N);
-        if (clues) return { layers, profiles, baddyId: b.id, clues };
+        const clues = tryChain(profiles, guilty, N, traits);
+        if (clues) return { layers, profiles, baddyId: b.id, guilty: ids, clues };
       }
     }
   }
@@ -197,15 +207,15 @@ export function clueShort(st) {
   }
 }
 
-// trait chips for case-file cards
-export function chipsFor(profile) {
+// trait chips for case-file cards (def lets a dog say "fur" / "bandana")
+export function chipsFor(profile, def = {}) {
   return [
-    { t: profile.hair + ' hair', c: CSS[profile.hair] },
-    { t: profile.shirt + ' shirt', c: CSS[profile.shirt] },
-    { t: profile.shoes + ' shoes', c: CSS[profile.shoes] },
+    { t: profile.hair + ' ' + (def.hairWord ? `${def.hairWord} (=hair)` : 'hair'), c: CSS[profile.hair] },
+    { t: profile.shirt + ' ' + (def.shirtWord ? `${def.shirtWord} (=shirt)` : 'shirt'), c: CSS[profile.shirt] },
+    { t: profile.shoes + ' ' + (def.species === 'dog' ? 'booties (=shoes)' : 'shoes'), c: CSS[profile.shoes] },
     profile.glasses ? { t: 'glasses', c: '#5aa7ff' } : { t: 'no glasses', c: '#888', off: true },
-    { t: profile.grownup ? 'grown-up' : 'kid', c: '#ff9a3c' },
-    { t: profile.male ? 'boy/man' : 'girl/lady', c: profile.male ? '#5aa7ff' : '#ff8fc4' },
+    { t: profile.grownup ? (def.species === 'dog' ? 'grown-up dog' : 'grown-up') : 'kid', c: '#ff9a3c' },
+    { t: profile.male ? (def.species === 'dog' ? 'good boy' : 'boy/man') : 'girl/lady', c: profile.male ? '#5aa7ff' : '#ff8fc4' },
     profile.hat && { t: 'hat', c: '#ff9a3c' },
     profile.sticker && { t: '⭐ sticker', c: '#ffd23a' },
     profile.bandaid && { t: 'band-aid', c: '#ffb37a' },

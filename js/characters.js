@@ -157,6 +157,16 @@ function shirtTexture(kind, base, ratio) {
       for (let k = 0; k < 5; k++) { const a = k * 1.256; g.beginPath(); g.ellipse(x + Math.cos(a) * 7, y + Math.sin(a) * 7, 6, 4, a, 0, 7); g.fill(); }
       g.fillStyle = '#ffb000'; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill();
     }
+  } else if (kind === 'cal') {
+    center(() => {
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.save(); g.transform(1, 0, -0.25, 1, 0, 0);
+      g.font = 'italic 900 62px Georgia, "Times New Roman", serif';
+      g.lineWidth = 9; g.strokeStyle = '#ffffff'; g.strokeText('Cal', 0, -8);
+      g.fillStyle = '#fdb515'; g.fillText('Cal', 0, -8);
+      g.restore();
+      g.font = font(18); g.fillStyle = '#fdb515'; g.fillText('GO BEARS!', 0, 40);
+    });
   }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   texCache.set(key, tex);
@@ -195,6 +205,36 @@ const POSES = {
   sit:       { l: [-0.5, 0, 0.1, -0.6, 0, 0], r: [-0.5, 0, -0.1, -0.6, 0, 0] },
   cheer:     { l: [0, 0, 2.7, 0, 0, 0.3], r: [0, 0, -2.7, 0, 0, -0.3] },
 };
+const UMB_L = [-0.3, 0, 0.12, -1.35, 0, 0];    // left arm holding an umbrella up
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+
+// ---------------------------------------------------------------- weather gear
+const UMB_COLS = [0xff8fc4, 0x5aa7ff, 0xffd23a, 0x7bd389, 0xb58cff, 0xff9a3c];
+function makeUmbrella(hand, len, r) {
+  const g = group(hand, [0, -0.02, 0.02]);
+  const col = UMB_COLS[Math.floor(Math.random() * UMB_COLS.length)];
+  add(g, CYL, M(0x888888, { metalness: 0.6, roughness: 0.3 }), [0, len / 2, 0], [0.013, len, 0.013]);
+  add(g, G('umbHandle', () => new THREE.TorusGeometry(1, 0.25, 6, 12, Math.PI)), M(col), [0.04, 0, 0], 0.045, [0, 0, Math.PI]);
+  // clear "bubble" canopy so we can still see hair & hats underneath
+  const canopy = new THREE.Mesh(G('umbDome', () => new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42)),
+    new THREE.MeshStandardMaterial({ color: col, transparent: true, opacity: 0.38, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+  canopy.position.y = len - r * 0.55; canopy.scale.setScalar(r * 1.05); g.add(canopy);
+  add(g, G('umbRim', () => new THREE.TorusGeometry(1, 0.025, 6, 28)), M(col), [0, len - r * 0.55 + r * 1.05 * Math.cos(Math.PI * 0.42), 0], r * 1.05 * Math.sin(Math.PI * 0.42), [Math.PI / 2, 0, 0]);
+  add(g, SPH_L, M(col), [0, len + r * 0.5, 0], 0.03);
+  g.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  return g;
+}
+const BEANIE_COLS = [0xe23b3b, 0x2f6fe0, 0x3dae4a, 0xffc21f, 0x8f5ad8, 0xff7ab8, 0x2bb5a8];
+function makeBeanie(head, R) {
+  // perched high so a fringe of hair still shows underneath (hair colour is a clue!)
+  const col = M(BEANIE_COLS[Math.floor(Math.random() * BEANIE_COLS.length)], { roughness: 0.95 });
+  const g = group(head, [0, R * 0.5, -R * 0.06]);
+  g.rotation.x = -0.25;
+  add(g, G('beanieDome', () => new THREE.SphereGeometry(1, 22, 11, 0, Math.PI * 2, 0, Math.PI / 2)), col, [0, 0, 0], [R * 0.98, R * 0.78, R * 0.98]);
+  add(g, G('beanieBrim', () => new THREE.TorusGeometry(1, 0.12, 8, 26)), M(0xffffff, { roughness: 0.95 }), [0, R * 0.05, 0], R * 0.95, [Math.PI / 2, 0, 0]);
+  add(g, SPH, M(0xffffff, { roughness: 1 }), [0, R * 0.82, 0], R * 0.22);
+  return g;
+}
 
 // ============================================================================
 export class Person {
@@ -385,6 +425,9 @@ export class Person {
     }
     this.mouthOpen = add(mouth, SPH_L, dark, [0, -R * 0.01, 0.002], [R * 0.11, R * 0.1, R * 0.02]);
     this.mouthOpen.visible = false;
+    if (d.snaggle) {   // one magnificent snaggle tooth
+      add(mouth, G('snag', () => new THREE.ConeGeometry(1, 2.2, 6)), M(0xfffbe8, { roughness: 0.3 }), [R * 0.07, -R * 0.06, R * 0.02], [R * 0.035, R * 0.035, R * 0.03], [Math.PI, 0, -0.15]);
+    }
 
     if (d.facial === 'mustache') {
       const mg = place(group(head), 0, -0.24, 0.03);
@@ -537,7 +580,7 @@ export class Person {
     }
     if (L.hat) {
       const hc = M(L.hatColor ?? 0xe23b3b, { roughness: 0.7 });
-      const hat = group(head, [0, R * 0.12, 0]);
+      const hat = this.hatGroup = group(head, [0, R * 0.12, 0]);
       hat.rotation.x = -0.2;
       add(hat, G('hatdome', () => new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), hc, [0, 0, 0], [R * 1.13, R * 1.0, R * 1.13]);
       add(hat, CYL, hc, [0, R * 0.02, R * 0.95], [R * 0.6, R * 0.05, R * 0.5]);
@@ -612,6 +655,20 @@ export class Person {
       const t = group(hR, [0, -0.04, 0.03]);
       [-1, 1].forEach(s => add(t, BOX, M(0xbbbbbb, { metalness: 0.8, roughness: 0.3 }), [s * 0.015, -0.12, 0], [0.012, 0.26, 0.02], [0, 0, s * 0.08]));
     }
+    if (props.includes('foamfinger')) {   // Cal foam finger. GO BEARS.
+      const f = group(hR, [0, -0.02, 0.03]);
+      const foam = M(0xfdb515, { roughness: 0.95 });
+      add(f, rbox(1, 1, 1, 0.3), foam, [0, -0.06, 0.02], [0.17, 0.2, 0.08]);
+      add(f, capsule(0.035, 0.2), foam, [0.02, -0.26, 0.04]);
+      add(f, BOX, M(0x003262), [0, -0.06, 0.065], [0.09, 0.05, 0.01]);
+    }
+    if (props.includes('petri')) {   // a petri dish of worms, naturally
+      const p = group(hR, [0, -0.05, 0.08]);
+      add(p, CYL, new THREE.MeshStandardMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.55, roughness: 0.05 }), [0, 0, 0], [0.11, 0.025, 0.11]);
+      add(p, CYL, M(0xf3e6b0, { roughness: 0.9 }), [0, -0.004, 0], [0.1, 0.012, 0.1]);
+      const worm = G('worm', () => new THREE.TorusGeometry(1, 0.25, 5, 10, Math.PI * 1.2));
+      for (let i = 0; i < 5; i++) add(p, worm, M(0xe88a9a), [Math.cos(i * 1.3) * 0.05, 0.01, Math.sin(i * 1.3) * 0.05], 0.018, [Math.PI / 2, 0, i]);
+    }
     if (props.includes('ball')) {
       const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
       const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#111';
@@ -647,6 +704,19 @@ export class Person {
   // ------------------------------------------------------------ helpers
   dispose() {   // free the per-person merged geometry (shared geometry/materials stay cached)
     this.root.traverse(o => { if (o.isMesh && o.geometry.userData.merged) o.geometry.dispose(); });
+  }
+  headY() { return this.legLen + this.torsoLen + 0.05 + this.R * 0.93; }
+  // rain: a clear bubble umbrella. snow: a beanie (caps come off).
+  setWeather(w) {
+    this.weather = w;
+    if (w === 'rain' && !this.umbrella) {
+      const r = this.kid ? 0.55 : 0.72;
+      this.umbrella = makeUmbrella(this.armL.hand, this.topY - (this.legLen + this.torsoLen * 0.43) + r * 0.3 + 0.1, r);
+    }
+    if (w === 'snow' && !this.beanie) this.beanie = makeBeanie(this.head, this.R);
+    if (this.umbrella) this.umbrella.visible = w === 'rain';
+    if (this.beanie) this.beanie.visible = w === 'snow';
+    if (this.hatGroup) this.hatGroup.visible = w !== 'snow';
   }
   get pos() { return this.root.position; }
   headWorld(v = new THREE.Vector3()) { return this.head.getWorldPosition(v); }
@@ -719,10 +789,11 @@ export class Person {
     // arms -> pose
     const P = POSES[this.pose] || POSES.idle;
     const k = Math.min(1, dt * 10);
+    const umb = this.umbrella?.visible && !['shock', 'cheer', 'sit'].includes(this.pose);
     this.arms.forEach(a => {
-      const src = a.s === 1 ? P.l : P.r;
+      const src = umb && a.s === 1 ? UMB_L : a.s === 1 ? P.l : P.r;
       let sx = src[0];
-      if (moving && (P.swing === true || (P.swing === 'l' && a.s === 1))) sx += (a.s === 1 ? -sw : sw) * 0.5;
+      if (moving && !(umb && a.s === 1) && (P.swing === true || (P.swing === 'l' && a.s === 1))) sx += (a.s === 1 ? -sw : sw) * 0.5;
       a.sh.rotation.x += (sx - a.sh.rotation.x) * k;
       a.sh.rotation.y += (src[1] - a.sh.rotation.y) * k;
       a.sh.rotation.z += (src[2] - a.sh.rotation.z) * k;
@@ -734,6 +805,13 @@ export class Person {
       a.el.rotation.y += (src[4] - a.el.rotation.y) * k;
       a.el.rotation.z += (ez - a.el.rotation.z) * k;
     });
+
+    // keep the umbrella upright whatever the arm is doing
+    if (this.umbrella?.visible) {
+      this.armL.hand.getWorldQuaternion(_qa);
+      this.root.getWorldQuaternion(_qb);
+      this.umbrella.quaternion.copy(_qa.invert().multiply(_qb));
+    }
 
     // head: look at target (Grandpa: always Noah), grandma: down at the iPad
     let hy = 0, hx = d.pose === 'ipad' && this.pose === 'ipad' ? 0.35 : 0;
@@ -764,6 +842,173 @@ export class Person {
       this.mouthBase.visible = true; this.mouthOpen.visible = false;
     }
     if (this.forceOpen) { this.mouthBase.visible = false; this.mouthOpen.visible = true; this.mouthOpen.scale.y = this.R * 0.16; }
+  }
+}
+
+// ============================================================================
+//  MONTE — a husky with one blue eye and one brown eye. Heart of gold.
+//  Same interface as Person so the game can treat him like any suspect.
+// ============================================================================
+export class Dog {
+  constructor(def, layer = {}) {
+    this.def = def; this.layer = layer;
+    this.root = new THREE.Group();
+    this.root.userData.person = this;
+    this.body = group(this.root);
+    this.pose = 'idle'; this.basePose = 'idle';
+    this.speed = 0; this.walkPhase = 0; this.targetYaw = 0; this.lookTarget = null;
+    this.talking = false; this.shaking = 0; this.t = Math.random() * 10; this.path = null;
+    this.blinkT = 2; this.blink = 0; this.wobble = 0; this.shakeT = 6 + Math.random() * 6;
+    this.R = 0.25; this.legLen = 0.5; this.torsoLen = 0.3; this.kid = false;
+    this.build();
+    mergeStatic(this.root);
+    this.root.traverse(o => { if (o.isMesh) o.userData.person = this; });
+  }
+  build() {
+    const L = this.layer, d = this.def;
+    const grey = M(0x6c717d, { roughness: 0.9 }), white = M(0xf3f3f5, { roughness: 0.9 });
+    const T = this.torso = group(this.body, [0, 0.62, 0]);
+    add(T, SPH, grey, [0, 0.04, 0], [0.3, 0.27, 0.5]);
+    add(T, SPH, white, [0, -0.08, 0.06], [0.24, 0.2, 0.44]);
+    const boot = M(SHOE_COL[L.shoes || 'red'], { roughness: 0.5 });
+    this.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, z]) => {
+      const p = group(this.body, [x * 0.15, 0.52, z * 0.3]);
+      add(p, capsule(0.065, 0.32), white, [0, -0.22, 0]);
+      add(p, SPH, boot, [0, -0.47, 0.03], [0.085, 0.06, 0.115]);    // little doggy booties
+      return p;
+    });
+    // fluffy curled husky tail
+    const tail = this.tail = group(this.body, [0, 0.74, -0.42]);
+    add(tail, G('dogtail', () => new THREE.TorusGeometry(0.15, 0.07, 8, 16, Math.PI * 1.3)), grey, [0, 0.13, -0.02], 1, [0, Math.PI / 2, -0.4]);
+    add(tail, SPH, white, [0, 0.28, 0.06], 0.075);
+    // head
+    const head = this.head = group(this.body, [0, 0.92, 0.42]);
+    add(head, SPH, grey, [0, 0, 0], [0.25, 0.23, 0.25]);
+    add(head, SPH, white, [0, -0.05, 0.1], [0.21, 0.17, 0.17]);                // face mask
+    add(head, SPH, white, [0, -0.08, 0.24], [0.11, 0.085, 0.15]);              // snout
+    add(head, SPH, M(0x111111, { roughness: 0.3 }), [0, -0.04, 0.385], [0.045, 0.035, 0.035]);   // nose
+    add(head, SPH, grey, [0, 0.13, 0.16], [0.045, 0.07, 0.06]);                // forehead stripe
+    [-1, 1].forEach(s => {
+      add(head, G('dogEar', () => new THREE.ConeGeometry(1, 2, 4)), grey, [s * 0.13, 0.25, -0.03], [0.08, 0.1, 0.05], [0, 0, -s * 0.22]);
+      add(head, G('dogEar', () => new THREE.ConeGeometry(1, 2, 4)), M(0xffb3c0), [s * 0.13, 0.24, 0.0], [0.05, 0.07, 0.02], [0, 0, -s * 0.22]);
+      add(head, SPH_L, white, [s * 0.09, 0.115, 0.19], [0.03, 0.02, 0.015]);   // husky eyebrow spots
+    });
+    // one BLUE eye, one BROWN eye (heterochromia!)
+    this.eyes = [[1, 0x4fb8ff], [-1, 0x6b3a1a]].map(([s, col]) => {
+      const e = group(head, [s * 0.095, 0.045, 0.2]);
+      add(e, SPH, M(0xffffff, { roughness: 0.25 }), [0, 0, 0], [0.05, 0.056, 0.03]);
+      add(e, SPH, M(col, { roughness: 0.3 }), [-s * 0.008, -0.004, 0.018], [0.036, 0.04, 0.02]);
+      add(e, SPH_L, M(0x111111), [-s * 0.01, -0.006, 0.03], [0.018, 0.02, 0.01]);
+      add(e, SPH_L, BASIC(0xffffff), [0.012, 0.014, 0.037], 0.009);
+      return e;
+    });
+    // jaw with a derpy tongue hanging out (not very bright, heart of gold)
+    const jaw = this.jaw = group(head, [0, -0.13, 0.2]);
+    add(jaw, SPH, white, [0, -0.01, 0.06], [0.09, 0.04, 0.11]);
+    add(jaw, SPH, M(0xff7a9a, { roughness: 0.5 }), [0.025, -0.045, 0.13], [0.04, 0.016, 0.075], [0.7, 0, 0.2]);
+    // the bandana counts as his "shirt" + collar and tag
+    const band = M(SHIRT_COL[d.shirt] ?? 0xffd23a, { roughness: 0.8, side: THREE.DoubleSide });
+    add(this.body, G('bandana', () => new THREE.ConeGeometry(1, 1, 3)), band, [0, 0.72, 0.5], [0.2, 0.3, 0.07], [Math.PI + 0.35, Math.PI / 6, 0]);
+    add(this.body, G('collar', () => new THREE.TorusGeometry(1, 0.13, 6, 20)), M(0x003262), [0, 0.85, 0.42], 0.17, [Math.PI / 2 + 0.6, 0, 0]);
+    add(this.body, CYL, M(0xffc21f, { metalness: 0.7, roughness: 0.3 }), [0, 0.66, 0.565], [0.03, 0.008, 0.03], [Math.PI / 2 - 0.35, 0, 0]);
+    if (L.sticker) add(this.body, G('star', () => {
+      const s = new THREE.Shape();
+      for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+      return new THREE.ExtrudeGeometry(s, { depth: 0.25, bevelEnabled: false });
+    }), M(0xffc21f, { metalness: 0.6, roughness: 0.3, emissive: 0x553300 }), [0.06, 0.74, 0.56], 0.045, [0.35, 0, 0]);
+    if (L.bandaid) {
+      add(head, rbox(1, 1, 1, 0.3), M(0xf2c69a), [0, 0.0, 0.33], [0.11, 0.035, 0.03], [-0.6, 0, 0.5]);
+    }
+    if (L.hat) {
+      const hc = M(L.hatColor ?? 0xe23b3b, { roughness: 0.7 });
+      const hat = this.hatGroup = group(head, [0, 0.12, -0.02]);
+      hat.rotation.x = -0.15;
+      add(hat, G('hatdome', () => new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), hc, [0, 0, 0], [0.2, 0.17, 0.2]);
+      add(hat, CYL, hc, [0, 0.01, 0.2], [0.13, 0.012, 0.1]);
+    }
+    this.topY = 1.32 + (L.hat ? 0.04 : 0);
+  }
+  // ---- same API as Person
+  get pos() { return this.root.position; }
+  headWorld(v = new THREE.Vector3()) { return this.head.getWorldPosition(v); }
+  topWorld(v = new THREE.Vector3()) { v.set(0, this.topY + 0.15, 0.3); return this.root.localToWorld(v); }
+  headY() { return 0.92; }
+  setPos(x, z) { this.root.position.set(x, 0, z); }
+  face(x, z, instant = false) {
+    const dx = x - this.root.position.x, dz = z - this.root.position.z;
+    if (dx * dx + dz * dz < 1e-4) return;
+    this.targetYaw = Math.atan2(dx, dz);
+    if (instant) this.root.rotation.y = this.targetYaw;
+  }
+  faceYaw(y, instant = false) { this.targetYaw = y; if (instant) this.root.rotation.y = y; }
+  setPose(p) { this.pose = p || 'idle'; }
+  walkTo(x, z, speed = 2.2) { return new Promise(res => { this.path = { x, z, speed, res }; }); }
+  stopWalk() { if (this.path) { const r = this.path.res; this.path = null; r(); } }
+  dispose() { this.root.traverse(o => { if (o.isMesh && o.geometry.userData.merged) o.geometry.dispose(); }); }
+  setWeather(w) {
+    this.weather = w;
+    if (w === 'snow' && !this.beanie) { this.beanie = makeBeanie(this.head, 0.19); this.beanie.position.set(0, 0.1, -0.03); }
+    if (this.beanie) this.beanie.visible = w === 'snow';
+    if (this.hatGroup) this.hatGroup.visible = w !== 'snow';
+  }
+  update(dt, noahPos) {
+    this.t += dt;
+    const t = this.t;
+    if (this.path) {
+      const p = this.root.position, dx = this.path.x - p.x, dz = this.path.z - p.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.05) { this.speed = 0; const r = this.path.res; this.path = null; r(); }
+      else {
+        const step = Math.min(dist, this.path.speed * dt);
+        p.x += dx / dist * step; p.z += dz / dist * step;
+        this.targetYaw = Math.atan2(dx, dz); this.speed = this.path.speed;
+      }
+    }
+    if (this.pointAt && !this.path) this.face(this.pointAt.x, this.pointAt.z);
+    let dy = this.targetYaw - this.root.rotation.y;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.root.rotation.y += dy * Math.min(1, dt * 8);
+    const moving = this.speed > 0.1;
+    if (moving) this.walkPhase += dt * (8 + this.speed * 3);
+    const sw = moving ? Math.sin(this.walkPhase) * 0.6 : 0;
+    const legT = [sw, -sw, -sw, sw];
+    if (this.pose === 'point') legT[0] = -1.3;          // pointer-dog stance: front paw up!
+    this.legs.forEach((l, i) => l.rotation.x += (legT[i] - l.rotation.x) * Math.min(1, dt * 14));
+    // body
+    const near = noahPos && this.root.position.distanceTo(noahPos) < 2.5;
+    let bodyRx = 0;
+    if (this.pose === 'shock') bodyRx = -0.25;
+    if (this.pose === 'point') bodyRx = 0.08;
+    this.body.rotation.x += (bodyRx - this.body.rotation.x) * Math.min(1, dt * 8);
+    this.body.position.y = moving ? Math.abs(Math.cos(this.walkPhase)) * 0.04 : Math.sin(t * 6) * 0.006;   // panting
+    this.body.position.x = this.shaking ? Math.sin(t * 70) * 0.03 * this.shaking : 0;
+    // shaking off the rain every so often
+    this.body.rotation.z = 0;
+    if (this.weather === 'rain' && !moving) {
+      this.shakeT -= dt;
+      if (this.shakeT < 0) this.shakeT = 7 + Math.random() * 6;
+      if (this.shakeT < 0.7) this.body.rotation.z = Math.sin(t * 40) * 0.25 * (this.shakeT / 0.7);
+    }
+    // tail wag (faster near Noah or when talking)
+    const wag = this.pose === 'point' ? 0 : this.talking || near ? 20 : 8;
+    this.tail.rotation.z = Math.sin(t * wag) * (wag ? 0.45 : 0);
+    // head look
+    let hy = 0;
+    const lt = this.pointAt || this.lookTarget || (near ? noahPos : null);
+    if (lt) {
+      let yaw = Math.atan2(lt.x - this.root.position.x, lt.z - this.root.position.z) - this.root.rotation.y;
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      hy = THREE.MathUtils.clamp(yaw, -0.9, 0.9);
+    }
+    this.head.rotation.y += (hy - this.head.rotation.y) * Math.min(1, dt * 6);
+    this.head.rotation.z = this.pose === 'point' ? 0 : Math.sin(t * 0.7) * 0.18;   // the classic confused head tilt
+    // mouth
+    const jawT = this.talking ? Math.abs(Math.sin(t * 16)) * 0.55 : this.forceOpen ? 0.6 : 0.12 + Math.abs(Math.sin(t * 6)) * 0.06;
+    this.jaw.rotation.x += (jawT - this.jaw.rotation.x) * Math.min(1, dt * 14);
+    // blink
+    this.blinkT -= dt;
+    if (this.blinkT < 0) { this.blink = 0.12; this.blinkT = 2 + Math.random() * 4; }
+    if (this.blink > 0) this.blink -= dt;
+    this.eyes.forEach(e => e.scale.y = this.blink > 0 ? 0.15 : 1);
   }
 }
 

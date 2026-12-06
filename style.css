@@ -297,6 +297,8 @@ body.cine #letterbox i { height: 7vh; }
 .rStats { display: inline-flex; gap: 14px; background: rgba(0,0,0,.5); border-radius: 14px; padding: 10px 16px; margin-bottom: 14px; font-weight: 800; flex-wrap: wrap; justify-content: center; }
 .rBtns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .rPortrait { width: 120px; height: 140px; border-radius: 14px; border: 3px solid #fff; background: radial-gradient(#3a4f86, #1a2650); margin: 6px auto; display: block; }
+.rPortraits { display: flex; gap: 10px; justify-content: center; }
+.rPortraits .rPortrait { margin: 6px 0; }
 .stampClosed {
   display: inline-block; margin-top: 6px; padding: 6px 18px; border: 5px solid var(--red); color: var(--red); border-radius: 10px;
   font-family: Bangers, Impact; font-size: 40px; letter-spacing: 3px; transform: rotate(-8deg); background: rgba(255,255,255,.9);

@@ -187,6 +187,7 @@ export const sfx = {
     o.connect(f).connect(g).connect(sfxBus); o.start(t); o.stop(t + 2); lfo.start(t); lfo.stop(t + 2);
   },
   chomp() { if (!ctx) return; const t = now(); noise({ t, dur: 0.09, vol: 0.4, type: 'bandpass', freq: 800, q: 1.5 }); osc('square', 90, t, 0.05, 0.08, sfxBus, 0.002, false); },
+  bark() { [0, 0.2].forEach(d => { tone(620, 240, 0.12, 'sawtooth', 0.09, d); tone(310, 140, 0.12, 'square', 0.05, d); }); },
   door() { if (!ctx) return; const t = now(); noise({ t, dur: 0.4, vol: 0.12, type: 'bandpass', freq: 500, q: 3, sweep: 300 }); osc('sine', 80, t + 0.35, 0.2, 0.3, sfxBus, 0.003, false); },
   tick() { if (!ctx) return; osc('square', 2000, now(), 0.02, 0.05, sfxBus, 0.001, false); },
   clock() { if (!ctx) return; const t = now(); bell(1046, t, 0.08, 0.5); bell(784, t + 0.25, 0.08, 0.7); },

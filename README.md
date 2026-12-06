@@ -26,6 +26,14 @@ It needs internet the first time, because three.js and the fonts load from a CDN
 
 2. **The cutscene** (Ace Attorney energy) sets up the crime: *Stolen Snacks*, *Naptime Catastrophe*, or
    *Buried Car Keys*. On Master you get all three at once.
+   Each case happens in one of **three locations**, picked at random:
+   - 🏰 **Room 3**, the classroom with the foam castle wall and the big blue blocks.
+   - 🛝 **The Playground**: path along the daycare wall down to a locked gate, a boardwalk branching off to a
+     square platform, a sandbox, a Lincoln-log cabin, and toys everywhere. The weather is **always rain or snow**.
+     Rain means see-through umbrellas and puddles. Snow means beanies (so **hats don't count as clues**), a
+     snowman, and Monte in a tiny beanie.
+   - 🚽 **The Bathroom**: tiles, little potties, low sinks, room for everyone. Crimes get potty-fied:
+     *The Case of the Potty Keys*, *The Toilet Paper Catastrophe*, *The Case of the Potty Snacks*.
 3. **Search the ✨ sparkly spots** (cubbies, blocks, sand table, snack shelf, castle wall...). Each search costs a
    turn (30 minutes on the clock) and usually turns up a clue, like *"The baddy does **NOT** have **red hair**."*
    Sometimes Noah just finds a half-eaten crayon.
@@ -44,8 +52,13 @@ true facts about the baddy so you need **all N** clues to narrow it down to one 
 - Grandpa **never** looks away from Noah. Not even when pointing at the baddy.
 - If Levi is the baddy... well. 🐺
 - Brailyn can never be the baddy. Noah won't even let you accuse him.
-- Mrs. Lorena pops in from the hallway now and then to check that Noah is being good.
+- Mrs. Lorena pops in now and then to check that Noah is being good.
 - Daddy Scott is packing heat. Mama Amy has noticed.
+- **Aunt Lizzie** (Cal Bears superfan, professional fundraiser) and her husky **Monte** (one blue eye, one brown
+  eye, heart of gold, not very bright) always stick together, but either one can be the baddy. Monte's bandana
+  counts as his shirt and his booties count as shoes.
+- **The Judiths** only show up in about 1 game in 5: Dr. Judith (HHMI, 20 years of worms, one magnificent snaggle
+  tooth) and Prof. Judith (who says "Ditto"). If one of them is the baddy, **they both are**. Ditto.
 - The big blue foam blocks can be bumped around (and towers knocked over).
 
 ## Controls
@@ -60,6 +73,7 @@ true facts about the baddy so you need **all N** clues to narrow it down to one 
 | Pause menu | Esc | ☰ |
 
 URL extras: `?diff=0|1|2` jumps straight into a case, and `&nointro` skips the cutscene.
+For testing you can also add `&loc=classroom|playground|bathroom`, `&weather=rain|snow`, `&judiths` and `&baddy=<id>`.
 
 ## Custom voices & music
 
@@ -73,13 +87,16 @@ See **[`sounds/README.md`](sounds/README.md)** for the list of file names to rec
 | `index.html`, `style.css` | Layout, HUD, dialogue box, title, modals |
 | `js/data.js` | **All the people**, their looks, lines, confessions; crimes; difficulties; search spots |
 | `js/logic.js` | Random layers, traits, the clue-chain generator, clue wording |
-| `js/characters.js` | Mii-ish 3D person builder (hair styles, glasses, props, poses) + the wolf |
-| `js/room.js` | The classroom, foam castle wall, pushable blue blocks, hotspots, crime-scene dressing |
+| `js/characters.js` | Mii-ish 3D person builder (hair styles, glasses, props, poses, umbrellas, beanies), Monte the husky, the wolf |
+| `js/room.js` | Shared location logic (pushable blocks, hotspots, collisions) + the classroom |
+| `js/playground.js` | The playground, weather (rain / snow) and outdoor crime scenes |
+| `js/bathroom.js` | The bathroom and its potty-fied crime scenes |
 | `js/dialogue.js` | Ace Attorney-style typed dialogue, keyword colours, shout bubbles |
 | `js/audio.js` | Procedural lo-fi / tense / sad music, sound effects, rain, custom-voice loader |
 | `js/ui.js` | Portraits, Case File, suspect card, Candidate Culprit + crayon drawing |
 | `js/carscene.js` | The game-over car ride in the rain |
 | `js/main.js` | Game flow: input, camera, search/talk/accuse, intro, win, lose, Mrs. Lorena |
 
-**Adding a suspect:** copy one of the entries in `PEOPLE` in `js/data.js`, give it a new `id`, a `home: [x, z]`
-spot in the room (roughly x −9…9, z −6…6) and some lines. Everything else (portraits, clues, case file) picks it up.
+**Adding a suspect:** copy one of the entries in `PEOPLE` in `js/data.js` and give it a new `id` and some lines.
+They get a random spot in each location (or add `home: [x, z]` for a fixed classroom spot). `companion: 'id'` keeps
+them next to someone, `partner: 'id'` makes them guilty together, and `rare: true` means they only appear 1 game in 5.

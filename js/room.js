@@ -10,7 +10,7 @@ import { HOTSPOTS } from './data.js';
 
 export const ROOM = { minX: -9.7, maxX: 9.6, minZ: -6.55, maxZ: 7.0, doorZ: 1.35 };
 
-function add(parent, geo, mat, pos = [0, 0, 0], scale = 1, rot = [0, 0, 0], shadow = true) {
+export function add(parent, geo, mat, pos = [0, 0, 0], scale = 1, rot = [0, 0, 0], shadow = true) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(...pos);
   if (typeof scale === 'number') m.scale.setScalar(scale); else m.scale.set(...scale);
@@ -19,11 +19,11 @@ function add(parent, geo, mat, pos = [0, 0, 0], scale = 1, rot = [0, 0, 0], shad
   parent.add(m);
   return m;
 }
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const CYL = new THREE.CylinderGeometry(1, 1, 1, 24);
-const SPH = new THREE.SphereGeometry(1, 24, 16);
-const rb = (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 2, r);
-function canvasTex(w, h, draw, repeat) {
+export const BOX = new THREE.BoxGeometry(1, 1, 1);
+export const CYL = new THREE.CylinderGeometry(1, 1, 1, 24);
+export const SPH = new THREE.SphereGeometry(1, 24, 16);
+export const rb = (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 2, r);
+export function canvasTex(w, h, draw, repeat) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -31,6 +31,8 @@ function canvasTex(w, h, draw, repeat) {
   return t;
 }
 
+// Base class for every place a mystery can happen. Subclasses override build(),
+// setCrimes() and (optionally) update() / setWeather().
 export class Room {
   constructor(scene) {
     this.scene = scene;
@@ -40,13 +42,30 @@ export class Room {
     this.hotspots = [];
     this.crimeProps = new THREE.Group(); this.group.add(this.crimeProps);
     this.t = 0;
-    this.buildShell();
-    this.buildFurniture();
-    this.buildBlocks();
-    this.buildHotspots();
+    this.bounds = { ...ROOM };
+    this.id = 'classroom'; this.label = 'Room 3';
+    this.noahStart = [0, 4.4];
+    this.lorenaPath = [[12.2, 5.5], [12.2, 0.2], [8.9, 0.2]];   // from offstage, through the door, inside
+    this.exitText = "🚪 No leaving yet — there's a <b>baddy</b> to catch!";
+    this.lighting = { bg: 0x1d1a2a, sky: 0xfff4e0, ground: 0x8a7a6a, hemi: 1.45, sun: 0xfff0d8, sunI: 2.1, fill: 0.5, exposure: 1.05 };
+    this.build();
     mergeStatic(this.group);
   }
+  build() { this.buildShell(); this.buildFurniture(); this.buildBlocks(); this.buildHotspots(HOTSPOTS); }
   box(minX, maxX, minZ, maxZ) { this.colliders.push([minX, maxX, minZ, maxZ]); }
+  setActive(on) { this.group.visible = on; }
+  update(dt) {}               // weather etc.
+  setWeather() {}
+  isExit(o, v) { return o.x > this.bounds.maxX - 0.4 && Math.abs(o.z) < this.bounds.doorZ && v.x > 0.5; }
+  // a pushable thing (blocks, toy cars, hula hoops, mop buckets...)
+  addBlock(m, { h, r, x, z, yaw = 0, rot = [0, 0, 0], yOff = 0, kind = 'toy' }) {
+    m.userData.keep = true; m.castShadow = true;
+    if (!m.parent) this.group.add(m);
+    const b = { m, kind, h, r, x, z, y: h / 2, vx: 0, vz: 0, vy: 0, yaw, spin: 0, on: null, falling: false,
+      tilt: new THREE.Vector2(), tiltV: new THREE.Vector2(), baseRot: rot, yOff, cool: 0 };
+    this.blocks.push(b); this.syncBlock(b);
+    return b;
+  }
 
   // ------------------------------------------------------------------ shell
   buildShell() {
@@ -386,10 +405,11 @@ export class Room {
         const f = Math.pow(0.04, dt);
         b.vx *= f; b.vz *= f; b.spin *= f;
         const r = b.r * 0.8;
-        if (b.x < ROOM.minX + r) { b.x = ROOM.minX + r; b.vx = Math.abs(b.vx) * 0.4; }
-        if (b.x > ROOM.maxX - r) { b.x = ROOM.maxX - r; b.vx = -Math.abs(b.vx) * 0.4; }
-        if (b.z < ROOM.minZ + r) { b.z = ROOM.minZ + r; b.vz = Math.abs(b.vz) * 0.4; }
-        if (b.z > ROOM.maxZ - r) { b.z = ROOM.maxZ - r; b.vz = -Math.abs(b.vz) * 0.4; }
+        const B0 = this.bounds;
+        if (b.x < B0.minX + r) { b.x = B0.minX + r; b.vx = Math.abs(b.vx) * 0.4; }
+        if (b.x > B0.maxX - r) { b.x = B0.maxX - r; b.vx = -Math.abs(b.vx) * 0.4; }
+        if (b.z < B0.minZ + r) { b.z = B0.minZ + r; b.vz = Math.abs(b.vz) * 0.4; }
+        if (b.z > B0.maxZ - r) { b.z = B0.maxZ - r; b.vz = -Math.abs(b.vz) * 0.4; }
         for (const c of this.colliders) this.pushOut(b, r, c, true);
       } else {
         b.x = b.on.x + b.offX; b.z = b.on.z + b.offZ;
@@ -416,13 +436,21 @@ export class Room {
   }
   // keep a walker inside the room & out of the furniture
   collide(o, r) {
-    o.x = Math.max(ROOM.minX + r, Math.min(ROOM.maxX - r, o.x));
-    o.z = Math.max(ROOM.minZ + r, Math.min(ROOM.maxZ - r, o.z));
+    o.x = Math.max(this.bounds.minX + r, Math.min(this.bounds.maxX - r, o.x));
+    o.z = Math.max(this.bounds.minZ + r, Math.min(this.bounds.maxZ - r, o.z));
     for (const c of this.colliders) this.pushOut(o, r, c);
   }
 
   // ------------------------------------------------------------------ hotspots
-  buildHotspots() {
+  // is a spot free for a person to stand? (inside, not in furniture)
+  isFree(x, z, r = 0.45) {
+    const B0 = this.bounds;
+    if (x < B0.minX + r + 0.3 || x > B0.maxX - r - 0.3 || z < B0.minZ + r + 0.3 || z > B0.maxZ - r - 0.2) return false;
+    for (const [x0, x1, z0, z1] of this.colliders) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return false;
+    return true;
+  }
+
+  buildHotspots(defs) {
     const ringGeo = new THREE.RingGeometry(0.45, 0.62, 40);
     const sparkTex = canvasTex(64, 64, (c) => {
       const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -433,7 +461,7 @@ export class Room {
     const iconTex = canvasTex(128, 128, (c) => {
       c.font = '96px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🔍', 64, 70);
     });
-    for (const h of HOTSPOTS) {
+    for (const h of defs) {
       const grp = new THREE.Group(); grp.position.set(h.x, 0, h.z); this.group.add(grp);
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; grp.add(ring);

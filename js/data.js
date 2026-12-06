@@ -332,6 +332,67 @@ export const PEOPLE = [
     caught: "I guess you could say I got... {r:CAUGHT RED-HANDED}! Ha! ...Oh no.",
     innocent: "Me? I'm just a regular {o:fanny pack} enthusiast!",
   },
+  {
+    id: 'lizzie', name: 'Aunt Lizzie', role: 'Die-hard Cal Bears fan. Raises money for a living. Never without Monte.',
+    age: 'adult', male: false, skin: 'fair', hair: 'red', hairStyle: 'ponytail', glasses: null,
+    eyes: 0x3d6b3a, height: 2.15, pants: 0x34406a, shirt: 'blue', shirtPrint: 'cal', lashes: true, freckles: true,
+    brows: 'normal', mouth: 'grin', props: ['foamfinger'], pose: 'hold', blip: 205,
+    voice: { pitch: 1.15, rate: 1.1, g: 'f' }, likes: 'Go Bears! Capital campaigns. Monte.',
+    talk: [
+      "{y:GO BEARS!} ...Sorry. Reflex. {b:GO BEARS!}",
+      "Noah, have you ever considered a {o:recurring monthly gift}? Even five dollars makes a difference.",
+      "This mystery would make a GREAT {o:capital campaign}. 'Help Catch the Baddy.' I'm writing it down.",
+      "Stanford? Never heard of it. Is that a {r:community college}?",
+      "Monte, sweetie, that's not a snack. {o:Monte}. MONTE. ...Okay, it's a snack now.",
+    ],
+    caught: "Fine! I did it! ...For the {y:ENDOWMENT}! {b:GO BEARS!}",
+    innocent: "Me?! I'm a registered {o:501(c)(3)}! I'm basically a saint!",
+  },
+  {
+    id: 'monte', name: 'Monte', role: "Aunt Lizzie's husky. One blue eye, one brown. Heart of gold. Not very bright.",
+    species: 'dog', age: 'adult', male: true, hair: 'grey', hairWord: 'fur', glasses: null, shirt: 'yellow',
+    shirtWord: 'bandana', companion: 'lizzie', hatOk: true, blip: 95, mouth: 'open',
+    voice: { pitch: 0.6, rate: 1.2, g: 'm' }, likes: 'Aunt Lizzie. Sticks. Eating things that are not food.',
+    talk: [
+      "{o:WOOF!}",
+      "{g:(Monte tilts his head. One blue eye and one brown eye look at Noah with total love.)}",
+      "{g:(Monte sniffs Noah's excavator shirt very thoroughly.)} ...Woof.",
+      "{g:(Monte tries to eat a clue. Then a crayon. Then his own tail.)}",
+      "Awooo-woo-woo! {g:(Translation: I love you. Also, where is the baddy? Also, I forgot.)}",
+    ],
+    caught: "{g:(Monte gives the guiltiest puppy eyes in history.)} ...Awoo?",
+    innocent: "{g:(Monte wags so hard his whole back half wiggles. He did NOT do it.)}",
+  },
+  {
+    id: 'judith', name: 'Dr. Judith', role: 'HHMI faculty. Once spent 20 years on worms. One of the Judiths.',
+    age: 'elder', male: false, skin: 'light', hair: 'grey', hairStyle: 'curly', glasses: 'round',
+    eyes: 0x5a7a8a, height: 2.0, girth: 1.05, pants: 0x4a4a5a, shirt: 'green', longSleeves: true, lashes: true,
+    snaggle: true, brows: 'raised', mouth: 'smile', props: ['petri'], pose: 'hold', blip: 170,
+    rare: true, partner: 'ditto', voice: { pitch: 0.9, rate: 0.9, g: 'f' }, likes: 'C. elegans. Science. Ditto.',
+    talk: [
+      "Back in my day a worm had {o:959 cells} and we LIKED it.",
+      "Have you ever looked at a {g:worm} under a microscope, dear? Life-changing.",
+      "{b:HHMI}. Yes, the Howard Hughes. No, not the airplane one.",
+      "My colleague and I agree on {o:everything}. Don't we, Judith?",
+    ],
+    caught: "Fine! It was me! Thirty years of {g:worm research} and THIS is how it ends.",
+    innocent: "Absurd. My {g:worms} have better alibis than you have clues.",
+  },
+  {
+    id: 'ditto', name: 'Prof. Judith', role: 'Young professor. Half Filipino, half Native American. Says "Ditto." One of the Judiths.',
+    age: 'adult', male: false, skin: 'tan', hair: 'black', hairStyle: 'long', glasses: 'round',
+    eyes: 0x2a1a10, height: 2.12, pants: 0x2b3140, shirt: 'green', lashes: true,
+    brows: 'soft', mouth: 'smile', props: [], pose: 'idle', blip: 210, companion: 'judith',
+    rare: true, partner: 'judith', voice: { pitch: 1.15, rate: 1.0, g: 'f' }, likes: 'Whatever Judith likes. Ditto.',
+    talk: [
+      "Ditto.",
+      "...{o:Ditto}.",
+      "Ditto! {g:(She gives Noah a very supportive thumbs up.)}",
+      "I would like to say something original. ...{o:Ditto}.",
+    ],
+    caught: "...Ditto.",
+    innocent: "Not me. {o:Ditto}... wait, no. Not ditto. Just not me.",
+  },
 ];
 
 // the hero and the summer visitor (never suspects)
@@ -350,6 +411,7 @@ export const LORENA = {
 };
 
 // ----------------------------------------------------------------------------
+// Crimes. Each location can twist them (keys in the POTTY, etc.)
 export const CRIMES = [
   {
     id: 'snacks', title: 'THE CASE OF THE STOLEN SNACKS', short: 'stole the snacks', reporter: 'jackie',
@@ -357,6 +419,14 @@ export const CRIMES = [
       "Attention, everyone. Somebody {r:STOLE THE SNACKS}.",
       "The goldfish crackers. The juice boxes. The fruit snacks... {r:GONE}.",
     ],
+    at: {
+      playground: { title: 'THE CASE OF THE STOLEN PICNIC', short: 'stole the picnic snacks', report: [
+        "Attention, everyone. Somebody {r:STOLE THE PICNIC SNACKS}.",
+        "The goldfish. The juice boxes. The orange slices... {r:GONE}. I had plans for those orange slices."] },
+      bathroom: { title: 'THE CASE OF THE POTTY SNACKS', short: 'ate all the snacks in the bathroom stall', report: [
+        "Attention. Somebody {r:STOLE THE SNACKS}... and ate them {r:IN THE BATHROOM}.",
+        "There are goldfish crackers in {o:stall number three}. I am not touching them. Nobody is touching them."] },
+    },
   },
   {
     id: 'naptime', title: 'THE NAPTIME CATASTROPHE', short: 'caused the naptime chaos', reporter: 'fabiola',
@@ -364,6 +434,14 @@ export const CRIMES = [
       "Ay, niños! Everyone woke up from naptime and the room was... {r:CHAOS}!",
       "Pillows everywhere! {o:Glitter} on the ceiling! Somebody did this {r:ON PURPOSE}!",
     ],
+    at: {
+      playground: { title: 'THE PLAYGROUND CATASTROPHE', short: 'wrecked the playground during outdoor nap', report: [
+        "Ay, niños! We had outdoor naptime and everyone woke up to... {r:CHAOS}!",
+        "Hula hoops in the trees! Trucks on the cabin roof! Somebody did this {r:ON PURPOSE}!"] },
+      bathroom: { title: 'THE TOILET PAPER CATASTROPHE', short: 'TP\'d the whole bathroom during naptime', report: [
+        "Ay! Everyone woke up from naptime and the bathroom was covered in {r:TOILET PAPER}!",
+        "Every roll! Even the {o:emergency rolls}! Somebody did this {r:ON PURPOSE}!"] },
+    },
   },
   {
     id: 'keys', title: 'THE CASE OF THE BURIED KEYS', short: "buried Mrs. Fabiola's car keys", reporter: 'fabiola',
@@ -371,7 +449,19 @@ export const CRIMES = [
       "Somebody {r:BURIED MY CAR KEYS} in the sandbox!",
       "How will I drive home?! How will I get my {o:tamales}?!",
     ],
+    at: {
+      bathroom: { title: 'THE CASE OF THE POTTY KEYS', short: "dropped Mrs. Fabiola's car keys in the potty", report: [
+        "Somebody put my {r:CAR KEYS}... in the {r:POTTY}!",
+        "They're just sitting there. In the water. {o:¡Qué asco!} How will I get my tamales?!"] },
+    },
   },
+];
+
+// the places a mystery can unfold
+export const LOCATIONS = [
+  { id: 'classroom', label: 'Room 3', emoji: '🏰' },
+  { id: 'playground', label: 'The Playground', emoji: '🛝' },
+  { id: 'bathroom', label: 'The Bathroom', emoji: '🚽' },
 ];
 
 export const DIFFICULTIES = [

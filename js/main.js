@@ -2,10 +2,12 @@
 //  YOU'RE THE BADDY!  —  main game: scene, input, camera, the case, cutscenes
 // ============================================================================
 import * as THREE from 'three';
-import { PEOPLE, NOAH, LORENA, CRIMES, DIFFICULTIES, HOTSPOTS, DUDS, SHIRT_COL } from './data.js';
+import { PEOPLE, NOAH, LORENA, CRIMES, DIFFICULTIES, LOCATIONS, DUDS, SHIRT_COL } from './data.js';
 import { generateCase, clueLines, knowledgeOf, filterBy, pick, shuffle } from './logic.js';
-import { Person, Wolf, M } from './characters.js';
-import { Room, ROOM } from './room.js';
+import { Person, Dog, Wolf, M } from './characters.js';
+import { Room } from './room.js';
+import { Playground } from './playground.js';
+import { Bathroom } from './bathroom.js';
 import { CarScene } from './carscene.js';
 import { Dialogue, shout, flash, speedLines } from './dialogue.js';
 import * as UI from './ui.js';
@@ -30,7 +32,8 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1d1a2a);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 200);
-scene.add(new THREE.HemisphereLight(0xfff4e0, 0x8a7a6a, 1.45));
+const hemi = new THREE.HemisphereLight(0xfff4e0, 0x8a7a6a, 1.45);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.1);
 sun.position.set(-6, 16, 9);
 sun.castShadow = true;
@@ -40,7 +43,25 @@ sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 const fill = new THREE.DirectionalLight(0xcfe0ff, 0.5); fill.position.set(8, 6, 10); scene.add(fill);
 
-const room = new Room(scene);
+// ======================================================= locations
+const LOC_CLASSES = { classroom: Room, playground: Playground, bathroom: Bathroom };
+const locCache = {};
+let room = null;
+function useLocation(id) {
+  if (!LOC_CLASSES[id]) id = 'classroom';
+  for (const k in locCache) locCache[k].setActive(false);
+  room = locCache[id] || (locCache[id] = new LOC_CLASSES[id](scene));
+  room.setActive(true);
+  return room;
+}
+function applyLighting(L) {
+  scene.background = new THREE.Color(L.bg);
+  hemi.color.set(L.sky); hemi.groundColor.set(L.ground); hemi.intensity = L.hemi;
+  sun.color.set(L.sun); sun.intensity = L.sunI; fill.intensity = L.fill;
+  renderer.toneMappingExposure = L.exposure;
+  scene.fog = L.fog ? new THREE.Fog(L.bg, L.fog[0], L.fog[1]) : null;
+}
+useLocation('classroom');
 const carScene = new CarScene();
 let activeScene = scene, activeCam = camera;
 
@@ -61,19 +82,51 @@ const lorena = new Person(LORENA, { shoes: 'white' });
 lorena.root.visible = false; scene.add(lorena.root);
 let wolf = null;
 
-function buildSuspects(layers) {
+function buildSuspects(cast, layers, weather) {
   for (const p of suspects) { scene.remove(p.root); p.dispose(); }
-  suspects = PEOPLE.map(def => {
-    const p = new Person(def, layers[def.id]);
-    p.setPos(def.home[0], def.home[1]);
-    p.faceYaw(Math.atan2(-def.home[0] * 0.3, 6 - def.home[1]), true);
-    p.home = new THREE.Vector3(def.home[0], 0, def.home[1]);
+  for (const k of Object.keys(byId)) delete byId[k];
+  suspects = cast.map(def => {
+    const p = def.species === 'dog' ? new Dog(def, layers[def.id]) : new Person(def, layers[def.id]);
     p.idleT = 2 + Math.random() * 6;
+    p.setWeather(weather);
     scene.add(p.root);
     byId[def.id] = p;
     return p;
   });
   byId.noah = noah; byId.lorena = lorena;
+  placeCast();
+}
+// stand everyone somewhere sensible. Companions (Monte, the Judiths) stay side by side.
+function placeCast() {
+  const taken = [];
+  const [nx, nz] = room.noahStart;
+  const set = (p, x, z) => {
+    p.setPos(x, z); p.home = new THREE.Vector3(x, 0, z); taken.push([x, z, p.def.id]);
+    p.faceYaw(Math.atan2(nx - x, nz - z) + (Math.random() - 0.5) * 1.2, true);
+  };
+  const fixed = p => room.id === 'classroom' && p.def.home && !p.def.companion;
+  const order = [...suspects.filter(fixed), ...suspects.filter(p => !fixed(p) && !p.def.companion), ...suspects.filter(p => p.def.companion)];
+  for (const p of order) {
+    const d = p.def;
+    if (fixed(p)) { set(p, d.home[0], d.home[1]); continue; }
+    const buddy = d.companion && byId[d.companion];
+    let spot = null;
+    for (let i = 0; i < 600 && !spot; i++) {
+      const near = buddy && i < 300;
+      let x, z;
+      if (near) { const a = Math.random() * Math.PI * 2; x = buddy.home.x + Math.cos(a) * 0.95; z = buddy.home.z + Math.sin(a) * 0.95; }
+      else { x = THREE.MathUtils.randFloat(room.bounds.minX + 0.8, room.bounds.maxX - 0.8); z = THREE.MathUtils.randFloat(room.bounds.minZ + 0.8, room.bounds.maxZ - 0.8); }
+      const gap = i < 450 ? 1.2 : 0.8;
+      if (!room.isFree(x, z, 0.4)) continue;
+      if (Math.hypot(x - nx, z - nz) < 1.6) continue;
+      if (!taken.every(t => (near && t[2] === d.companion) || Math.hypot(t[0] - x, t[1] - z) > gap)) continue;
+      if (!room.hotspots.every(h => Math.hypot(h.x - x, h.z - z) > 1.2)) continue;
+      if (!room.blocks.every(b => Math.hypot(b.x - x, b.z - z) > b.r + 0.35)) continue;
+      spot = [x, z];
+    }
+    spot ||= [THREE.MathUtils.randFloat(-6, 6), THREE.MathUtils.randFloat(-4, 4)];
+    set(p, spot[0], spot[1]);
+  }
 }
 
 const colorOf = def => '#' + new THREE.Color(SHIRT_COL[def.shirt] ?? 0x3f8cff).multiplyScalar(def.shirt === 'white' || def.shirt === 'yellow' ? 0.65 : 0.9).getHexString();
@@ -87,6 +140,7 @@ const say = (who, text, opts) => dlg.say(spk(who), text, opts);
 dlg.onSpeakerChange = (speaker, typing) => {
   for (const p of [...suspects, noah, lorena]) {
     const me = speaker?.person === p;
+    if (me && typing && !p.talking && p.def.species === 'dog') sfx.bark();
     p.talking = me && typing;
     if (p.def.pinch && (p.pose === 'pinch' || p.pose === p.basePose)) p.setPose(me ? 'pinch' : p.basePose);
   }
@@ -98,8 +152,16 @@ let G = null;
 let titleMode = true;
 
 function newCase(diff) {
-  const c = generateCase(diff.clues);
-  const crimes = diff.id === 'master' ? CRIMES.slice() : [pick(CRIMES)];
+  useLocation(params.get('loc') || pick(LOCATIONS).id);
+  const weather = room.id === 'playground' ? (params.get('weather') || pick(['rain', 'snow'])) : null;
+  room.setWeather(weather);
+  applyLighting(room.lighting);
+  const judiths = params.has('judiths') || Math.random() < 0.2;          // the Judiths only show up 1 game in 5
+  const cast = PEOPLE.filter(p => !p.rare || judiths);
+  const force = params.get('baddy') || (judiths && Math.random() < 0.35 ? pick(['judith', 'ditto']) : null);
+  const c = generateCase(diff.clues, cast, { noHat: weather === 'snow', force });
+  const picked = diff.id === 'master' ? CRIMES.slice() : [pick(CRIMES)];
+  const crimes = picked.map(cr => ({ ...cr, ...(cr.at?.[room.id] || {}) }));
   const totalActions = diff.clues + diff.slack;
   G = {
     diff, ...c, crimes, revealed: 0, strikes: 3, actionsLeft: totalActions, totalActions,
@@ -107,14 +169,16 @@ function newCase(diff) {
     autoFlip: diff.autoFlip, pondersLeft: diff.ponders, sketchK: null, pondering: false,
     busy: false, over: false, modal: null, searches: 0, talkIdx: {}, saidOnce: new Set(),
     lorenaT: 45 + Math.random() * 20, startTime: performance.now(),
+    cast, weather, judiths, noHat: weather === 'snow', locId: room.id,
   };
-  buildSuspects(c.layers);
-  G.portraits = UI.makePortraits(PEOPLE, c.layers);
-  room.setCrimes(crimes.map(x => x.id));
   room.hotspots.forEach(h => { h.used = false; room.setHotspot(h, false); });
   for (let i = 0; i < 3; i++) activateHotspot();
-  noah.setPos(0, 4.4); noah.faceYaw(Math.PI, true); noah.setPose('detective');
+  buildSuspects(cast, c.layers, weather);
+  G.portraits = UI.makePortraits(cast, c.layers, weather);
+  room.setCrimes(crimes.map(x => x.id));
+  noah.setPos(...room.noahStart); noah.faceYaw(Math.PI, true); noah.setPose('detective');
   noah.basePose = 'detective';
+  noah.setWeather(weather); lorena.setWeather(weather);
   lorena.root.visible = false;
   if (wolf) { scene.remove(wolf.root); wolf = null; }
   UI.clearBubbles();
@@ -186,6 +250,10 @@ function updateCamera(dt) {
     cam.pos.set(THREE.MathUtils.clamp(o.c.x + Math.sin(a) * o.r, -9, 9), o.c.y + o.h, Math.min(o.c.z + Math.cos(a) * o.r, 9.5));
     cam.look.copy(o.c);
   }
+  if (cam.mode === 'cine' && room.frontWall.children.length) {   // never put the camera behind the (cutscene-only) front wall
+    cam.pos.z = Math.min(cam.pos.z, cam.pos.y > 4.3 ? 12 : 7.85);
+    cam.pos.x = THREE.MathUtils.clamp(cam.pos.x, -9.6, 9.6);
+  }
   const k = 1 - Math.exp(-dt * cam.speed);
   camera.position.lerp(cam.pos, k);
   camLook.lerp(cam.look, k);
@@ -193,6 +261,26 @@ function updateCamera(dt) {
 }
 const camLook = new THREE.Vector3();
 followTarget(); camera.position.copy(cam.pos); camLook.copy(cam.look);
+
+// during close-ups, anybody standing between the camera and the subject steps out of the way (invisibly)
+const _seg = new THREE.Line3(), _cp = new THREE.Vector3(), _pc = new THREE.Vector3();
+function updateOccluders() {
+  const cine = cam.mode === 'cine' && !cam.orbit;
+  _seg.set(camera.position, camLook);
+  const len = _seg.distance();
+  for (const p of [...suspects, noah]) {
+    if (p === byId.levi && wolf) continue;
+    let hide = false;
+    if (cine && (p !== noah || p.pos.distanceTo(camera.position) < 1.0)) {
+      _pc.copy(p.pos).setY(Math.min(1.1, camLook.y));
+      const t = _seg.closestPointToPointParameter(_pc, true);
+      _seg.at(t, _cp);
+      hide = t > 0.02 && t * len < len - 0.9 && _cp.distanceTo(_pc) < 0.6;
+    }
+    if (hide && p.root.visible) { p.root.visible = false; p.cineHidden = true; }
+    else if (!hide && p.cineHidden) { p.root.visible = true; p.cineHidden = false; }
+  }
+}
 
 // ======================================================= particles
 const particles = [];
@@ -288,7 +376,7 @@ function renderCase() {
   });
 }
 function openCard(p) {
-  if (!p || !p.def.home) return;
+  if (!p || !suspects.includes(p)) return;
   sfx.select();
   const def = p.def, prof = G.profiles.find(x => x.id === def.id);
   UI.showCard(def, prof, G.portraits[def.id], {
@@ -302,6 +390,7 @@ $('ponderBtn').onclick = async () => {
   if (G.pondersLeft <= 0 || G.pondering) return;
   G.pondersLeft--; G.pondering = true;
   G.sketchK = knowledgeOf(G.clues.slice(0, G.revealed));
+  if (G.noHat) G.sketchK.hat = false;
   UI.renderCulprit(G);
   await UI.drawSketch(G.sketchK, true);
   G.pondering = false;
@@ -386,7 +475,7 @@ function updateNoah(dt) {
     if (d < r && d > 1e-4) { o.x = p.pos.x + dx / d * r; o.z = p.pos.z + dz / d * r; }
   }
   room.collide(o, 0.3);
-  if (o.x > ROOM.maxX - 0.4 && Math.abs(o.z) < ROOM.doorZ && noahVel.x > 0.5 && !G.toldDoor) { G.toldDoor = true; UI.toast("🚪 No leaving yet — there's a <b>baddy</b> to catch!"); setTimeout(() => G && (G.toldDoor = false), 4000); }
+  if (room.isExit(o, noahVel) && !G.toldDoor) { G.toldDoor = true; UI.toast(room.exitText); setTimeout(() => G && (G.toldDoor = false), 4000); }
   noah.pos.x = o.x; noah.pos.z = o.z;
   const moved = Math.hypot(noah.pos.x - before.x, noah.pos.z - before.z) / Math.max(dt, 1e-4);
   noah.speed = moved;
@@ -401,11 +490,21 @@ function updateIdle(dt) {
     p.idleT -= dt;
     const dn = p.pos.distanceTo(noah.pos);
     p.lookTarget = dn < 3.2 ? noah.pos : null;
+    // companions (Monte & Aunt Lizzie, the Judiths) never drift apart
+    const buddy = p.def.companion && byId[p.def.companion];
+    if (buddy && p.pos.distanceTo(buddy.pos) > 1.5) {
+      const a = Math.atan2(p.pos.x - buddy.pos.x, p.pos.z - buddy.pos.z);
+      const o = { x: buddy.pos.x + Math.sin(a) * 0.95, z: buddy.pos.z + Math.cos(a) * 0.95 };
+      room.collide(o, 0.4);
+      p.walkTo(o.x, o.z, 2.4).then(() => p.face(buddy.pos.x, buddy.pos.z));
+      continue;
+    }
     if (p.idleT < 0) {
       p.idleT = 4 + Math.random() * 7;
       if (Math.random() < 0.45 && !p.def.watchNoah) {
-        const a = Math.random() * Math.PI * 2, r = Math.random() * 0.5;
-        const tx = p.home.x + Math.cos(a) * r, tz = p.home.z + Math.sin(a) * r;
+        const a = Math.random() * Math.PI * 2, r = buddy ? 0.95 : Math.random() * 0.5;
+        const base = buddy ? buddy.pos : p.home;
+        const tx = base.x + Math.cos(a) * r, tz = base.z + Math.sin(a) * r;
         if (Math.hypot(tx - noah.pos.x, tz - noah.pos.z) > 1) p.walkTo(tx, tz, 1.1).then(() => p.faceYaw(p.root.rotation.y + (Math.random() - 0.5) * 1.5));
       } else p.faceYaw(p.root.rotation.y + (Math.random() - 0.5) * 1.6);
     }
@@ -529,7 +628,7 @@ async function accuse(p) {
   p.shaking = 1;
   await say(null, "...", { auto: 900 });
   speedLines(false);
-  if (def.id === G.baddyId) return win(p);
+  if (G.guilty.includes(def.id)) return win(p);
   // ---- wrong!
   p.shaking = 0;
   await say(p, def.innocent);
@@ -555,7 +654,7 @@ async function win(p) {
   G.over = true;
   const def = p.def;
   p.shaking = 0; p.setPose('shock'); p.forceOpen = true; sfx.gasp();
-  await say(p, "W-W-WHAAAAAAT?!", { auto: 1200 });
+  await say(p, def.species === 'dog' ? "AWOO-WOO-WOO?!" : "W-W-WHAAAAAAT?!", { auto: 1200 });
   p.forceOpen = false;
   let target = p;
   if (def.id === 'levi') {
@@ -586,41 +685,62 @@ async function win(p) {
     await say(byId.esther, "Levi. Honey. {r:We talked about this.}");
   } else {
     p.setPose('idle');
+    const pair = G.guilty.length > 1;
     await say(p, def.caught);
-    await say(p, `Yes! I ${G.crimes.map(c => c.short).join(', AND ')}!`);
+    if (def.species === 'dog') {
+      await say(null, `Monte ${G.crimes.map(c => c.short).join(', AND ')}. {g:...He's still a very good boy.}`);
+      if (byId.lizzie) { focusOn(byId.lizzie, { from: noah.pos }); await say(byId.lizzie, "Monte! {r:Bad dog!} ...Okay, good dog. But {r:BAD} dog."); }
+    } else await say(p, `Yes! ${pair ? 'We' : 'I'} ${G.crimes.map(c => c.short).join(', AND ')}!`);
+    if (def.id === 'lizzie' && byId.monte) { focusOn(byId.monte, { from: noah.pos }); await say(byId.monte, "{g:(Monte licks Aunt Lizzie's face supportively. He would follow her anywhere. Even to jail.)}"); }
+    // the Judiths: one is guilty, so the other is too. Ditto.
+    for (const id of G.guilty.filter(id => id !== def.id)) {
+      const q = byId[id];
+      q.setPose('shock'); q.face(noah.pos.x, noah.pos.z);
+      focusOn(q, { from: noah.pos });
+      await say(q, id === 'ditto' ? "...{o:Ditto}." : "Oh, fine. It was me too. ...{o:Ditto}.");
+    }
+    if (pair) {
+      focusOn(noah, { dist: 2.4, side: -0.3, height: 0.1, speed: 6 });
+      await say(NOAH, "Wait... {r:BOTH} of you?!");
+      await say(null, "When one Judith is the baddy... {o:the other Judith is too}. {y:DITTO!}");
+    }
   }
   // everyone turns and points
   dlg.hide();
   music.set('tense');
-  const tp = target.pos.clone();
-  const crowd = [...suspects.filter(s => s !== p && s.root.visible), noah];
+  const guiltyP = G.guilty.map(id => byId[id]).filter(Boolean);
+  const tp = def.id === 'levi' ? target.pos.clone()
+    : guiltyP.reduce((a, q) => a.add(q.pos), new THREE.Vector3()).multiplyScalar(1 / guiltyP.length);
+  const chantText = guiltyP.length > 1 ? "You're the baddies!" : "You're the baddy!";
+  const crowd = [...suspects.filter(s => !G.guilty.includes(s.def.id) && s.root.visible), noah];
   crowd.forEach((s, i) => setTimeout(() => {
     s.stopWalk(); s.pointAt = tp; s.setPose('point'); s.lookTarget = tp;
     if (s.bulge) s.wobble = 3;
-    UI.bubble(s, "You're the baddy!", 'red', 0);
+    UI.bubble(s, chantText, 'red', 0);
   }, 120 + i * 110));
   UI.clearBubbles(b => b.kind === 'x');
   cam.mode = 'cine'; cam.speed = 2;
   cam.orbit = { c: tp.clone().setY(1.0), r: 6.0, h: 3.0, t: 0, speed: 0.35,
     base: THREE.MathUtils.clamp(Math.atan2(noah.pos.x - tp.x, noah.pos.z - tp.z), -1.1, 1.1) };
-  if (def.id !== 'levi') { p.setPose('shock'); p.shaking = 0.5; p.lookTarget = noah.pos; }
+  if (def.id !== 'levi') guiltyP.forEach(q => { q.setPose('shock'); q.shaking = 0.5; q.lookTarget = noah.pos; });
   speedLines(true, 'rgba(255,207,58,.3)');
   if (hasCustom('chant')) vo('chant', '', {});
   else (async () => {
     const vs = [{ pitch: 1.6, rate: 1.2, g: 'm' }, { pitch: 0.8, rate: 1.1, g: 'f' }, { pitch: 1.9, rate: 1.25, g: 'f' }, { pitch: 0.6, rate: 1.1, g: 'm' }];
-    for (let i = 0; i < 4 && G.over; i++) await speak("You're the baddy!", vs[i], { queue: i > 0 });
+    for (let i = 0; i < 4 && G.over; i++) await speak(chantText, vs[i], { queue: i > 0 });
   })();
   await wait(5200);
   speedLines(false);
   sfx.fanfare();
   UI.clearBubbles();
   const secs = Math.round((performance.now() - G.startTime) / 1000);
+  const names = guiltyP.map(q => q.def.name).join(' & ');
   showResult(`
     <div class="rBox">
       <div class="rBig win">CASE CLOSED!</div>
-      <img class="rPortrait" src="${G.portraits[def.id]}">
-      <div class="rSub">${def.name} ${G.crimes.map(c => c.short).join(' + ')}!</div>
-      <div class="stampClosed">BADDY CAUGHT</div><br><br>
+      <div class="rPortraits">${guiltyP.map(q => `<img class="rPortrait" src="${G.portraits[q.def.id]}">`).join('')}</div>
+      <div class="rSub">${names} ${G.crimes.map(c => c.short).join(' + ')}!</div>
+      <div class="stampClosed">${guiltyP.length > 1 ? 'BADDIES CAUGHT' : 'BADDY CAUGHT'}</div><br><br>
       <div class="rStats"><span>🔎 ${G.revealed}/${G.clues.length} clues</span><span>❌ ${3 - G.strikes} wrong guesses</span><span>⏱️ ${Math.floor(secs / 60)}m ${secs % 60}s</span><span>${G.diff.emoji} ${G.diff.label}</span></div>
       <div class="rBtns"><button class="btn gold" id="rAgain">🔁 New case</button><button class="btn blue" id="rTitle">🏠 Change difficulty</button></div>
     </div>`);
@@ -652,14 +772,14 @@ async function lose(reason) {
   await wait(4200);
   renderer.domElement.style.filter = 'grayscale(1) brightness(0.8) contrast(1.05)';
   await wait(2600);
-  const def = byId[G.baddyId].def;
+  const gdefs = G.guilty.map(id => byId[id].def);
   showResult(`
     <div class="rBox">
       <div class="rBig lose">GAME OVER</div>
-      <div class="rSub" style="font-family:Bangers;font-size:42px;letter-spacing:2px;color:#ff6a60">— BADDY WINS —</div>
-      <div class="rSub" style="font-size:18px">The baddy was...</div>
-      <img class="rPortrait" src="${G.portraits[def.id]}" style="filter:none">
-      <div class="rSub">${def.name}!</div>
+      <div class="rSub" style="font-family:Bangers;font-size:42px;letter-spacing:2px;color:#ff6a60">— ${gdefs.length > 1 ? 'BADDIES WIN' : 'BADDY WINS'} —</div>
+      <div class="rSub" style="font-size:18px">${gdefs.length > 1 ? 'The baddies were...' : 'The baddy was...'}</div>
+      <div class="rPortraits">${gdefs.map(d => `<img class="rPortrait" src="${G.portraits[d.id]}" style="filter:none">`).join('')}</div>
+      <div class="rSub">${gdefs.map(d => d.name).join(' & ')}!${gdefs.length > 1 ? ' (Ditto.)' : ''}</div>
       <div class="rBtns"><button class="btn gold" id="rAgain">🔁 Try another case</button><button class="btn blue" id="rTitle">🏠 Change difficulty</button></div>
     </div>`);
   vo('game_over', 'Game over. Baddy wins.', { pitch: 0.7, rate: 0.85, g: 'm' });
@@ -688,10 +808,11 @@ function cleanupScene() {
 // ======================================================= LORENA drops by
 async function lorenaVisit() {
   G.busy = true; walkTarget = null;
-  lorena.root.visible = true; lorena.setPos(12.2, 5.5); lorena.faceYaw(Math.PI, true);
-  await lorena.walkTo(12.2, 0.2, 2.6);
+  const [s0, d0, in0] = room.lorenaPath;
+  lorena.root.visible = true; lorena.setPos(s0[0], s0[1]); lorena.face(d0[0], d0[1], true);
+  await lorena.walkTo(d0[0], d0[1], 2.6);
   sfx.door();
-  await lorena.walkTo(8.9, 0.2, 2.6);
+  await lorena.walkTo(in0[0], in0[1], 2.6);
   lorena.face(noah.pos.x, noah.pos.z); lorena.lookTarget = noah.pos;
   noah.face(lorena.pos.x, lorena.pos.z);
   focusOn(lorena, { from: noah.pos, dist: 3.2 });
@@ -706,8 +827,8 @@ async function lorenaVisit() {
   dlg.hide(); backToFollow();
   G.busy = false;
   G.lorenaT = 70 + Math.random() * 50;
-  await lorena.walkTo(12.2, 0.2, 2.8);
-  await lorena.walkTo(12.2, -6.5, 2.8);
+  await lorena.walkTo(d0[0], d0[1], 2.8);
+  await lorena.walkTo(s0[0], s0[1], 2.8);
   lorena.root.visible = false;
 }
 
@@ -739,7 +860,7 @@ async function intro() {
     music.set('tense');
     const d = new Date();
     const date = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-    await S(typeStamp(`${date}, ${clockText()} PM\nSunshine Daycare\nRoom 3`));
+    await S(typeStamp(`${date}, ${clockText()} PM\nSunshine Daycare\n${room.label}${G.weather ? (G.weather === 'rain' ? ' — raining' : ' — snowing') : ''}`));
     await S(wait(1100));
     $('stamp').textContent = '';
     shot(new THREE.Vector3(-9, 6, 9), new THREE.Vector3(-2, 1, -2), 50);
@@ -757,10 +878,24 @@ async function intro() {
     if (crimes.length > 1) {
       focusOn(byId.fabiola, { dist: 3.0 });
       byId.fabiola.faceYaw(Math.atan2(camera.position.x - byId.fabiola.pos.x, camera.position.z - byId.fabiola.pos.z));
-      await S(say(byId.fabiola, "And the snacks are {r:GONE}, and naptime was {r:CHAOS}, and my keys are {r:BURIED}! ¡Ay, Dios mío!"));
+      const triple = {
+        classroom: "And the snacks are {r:GONE}, and naptime was {r:CHAOS}, and my keys are {r:BURIED}! ¡Ay, Dios mío!",
+        playground: "And the picnic is {r:GONE}, and the playground is {r:CHAOS}, and my keys are {r:BURIED}! ¡Ay, Dios mío!",
+        bathroom: "And there are snacks in a {r:STALL}, and toilet paper {r:EVERYWHERE}, and my keys are in the {r:POTTY}! ¡Ay, Dios mío!",
+      }[room.id];
+      await S(say(byId.fabiola, triple));
     }
     focusOn(byId.jackie, { dist: 3.2 });
-    await S(say(byId.jackie, "Great. Just great. Somebody please find the baddy so I can go {o:home}."));
+    await S(say(byId.jackie, room.id === 'bathroom' ? "Great. A crime. In the {o:bathroom}. Somebody please find the baddy so I can go home."
+      : G.weather === 'rain' ? "Great. Just great. A crime. In the {b:rain}. Somebody please find the baddy so I can go {o:home}."
+      : G.weather === 'snow' ? "Great. Just great. A crime. In the {b:snow}. My toes are frozen. Somebody please find the baddy."
+      : "Great. Just great. Somebody please find the baddy so I can go {o:home}."));
+    if (G.judiths && byId.judith) {
+      focusOn(byId.judith, { dist: 3.0 });
+      await S(say(byId.judith, "How exciting. A {g:mystery}. Like a mutant worm screen, but with toddlers."));
+      await S(say(byId.ditto, "Ditto."));
+      await S(say(null, "{g:The Judiths} are here today! (They only show up sometimes...)"));
+    }
     // HOLD IT!
     noah.faceYaw(0.35, true);
     focusOn(noah, { dist: 2.6, side: -0.3, height: 0.1, speed: 6 });
@@ -774,6 +909,8 @@ async function intro() {
     shot(new THREE.Vector3(0, 7, 9), new THREE.Vector3(0, 0.8, -1), 1.2);
     await S(say(NOAH, "One of you... is {r:THE BADDY}..."));
     await S(say(null, "Search the {y:✨ sparkly spots} for clues. Every clue tells you something true about {r:the baddy}."));
+    if (G.weather === 'snow') await S(say(null, "It's {b:snowing}! ❄️ Everyone's wearing beanies... so {o:hats don't count as clues} today."));
+    if (G.weather === 'rain') await S(say(null, "It's {b:pouring}! 🌧️ Everyone grabbed a see-through umbrella. Look underneath for hair and hats!"));
     await S(say(null, "Check the {b:📁 Case File} and the {y:🕵️ Candidate Culprit} page. When you know who did it, tap them and shout {r:YOU'RE THE BADDY!}"));
     await S(say(null, `Find the baddy before {o:pickup at 5:00}... and don't guess wrong {r:3 times}! You need {y:${G.clues.length} clues}.`));
   } catch (e) { if (e !== 'skip') console.error(e); }
@@ -818,6 +955,7 @@ async function startGame(diff, skipIntro = false) {
   $('loading').style.display = 'flex'; $('loading').textContent = 'Building the case…';
   await wait(30);
   newCase(diff);
+  rain(G.weather === 'rain');
   $('loading').style.display = 'none';
   titleMode = false;
   $('title').style.display = 'none';
@@ -851,8 +989,10 @@ function loop(now) {
     if (wolf) wolf.update(dt);
     room.updateBlocks(dt, [{ x: noah.pos.x, z: noah.pos.z, r: 0.3, vx: noahVel.x, vz: noahVel.z }]);
     room.updateHotspots(dt);
+    room.update(dt);
     updateParticles(dt);
     updateCamera(rawDt);
+    updateOccluders();
     updateActBtn();
     UI.updateBubbles(camera);
   } else {
