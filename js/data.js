@@ -334,7 +334,7 @@ export const PEOPLE = [
   },
   {
     id: 'lizzie', name: 'Aunt Lizzie', role: 'Die-hard Cal Bears fan. Raises money for a living. Never without Monte.',
-    age: 'adult', male: false, skin: 'fair', hair: 'red', hairStyle: 'ponytail', glasses: null,
+    age: 'adult', male: false, skin: 'fair', hair: 'brown', hairStyle: 'ponytail', glasses: null,
     eyes: 0x3d6b3a, height: 2.15, pants: 0x34406a, shirt: 'blue', shirtPrint: 'cal', lashes: true, freckles: true,
     brows: 'normal', mouth: 'grin', props: ['foamfinger'], pose: 'hold', blip: 205,
     voice: { pitch: 1.15, rate: 1.1, g: 'f' }, likes: 'Go Bears! Capital campaigns. Monte.',
